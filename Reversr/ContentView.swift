@@ -3,8 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    /// The drop animation is over by then; until it is, the app cannot really become active.
+    private static let dropSettleTime = Duration.milliseconds(400)
+
     @ObservedObject var model: ReverseModel
     @State private var isTargeted = false
+    @State private var isChoosing = false
     @State private var splashShown = false
     @Environment(\.openWindow) private var openWindow
 
@@ -39,7 +43,7 @@ struct ContentView: View {
                 .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6]))
                 .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
         )
-        .disabled(model.isWorking)
+        .disabled(model.isWorking || isChoosing)
         .onDrop(of: [.fileURL], isTargeted: $isTargeted, perform: handleDrop)
     }
 
@@ -68,11 +72,11 @@ struct ContentView: View {
     private func chooseVideo() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.movie]
-        if panel.runModal() == .OK, let url = panel.url { askWhereToSave(input: url) }
+        show(panel) { askWhereToSave(input: $0) }
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
-        guard !model.isWorking, let provider = providers.first else { return false }
+        guard !model.isWorking, !isChoosing, let provider = providers.first else { return false }
         _ = provider.loadObject(ofClass: URL.self) { url, error in
             DispatchQueue.main.async {
                 guard let url else {
@@ -83,7 +87,11 @@ struct ContentView: View {
                     model.reject("“\(url.lastPathComponent)” is not a video.")
                     return
                 }
-                askWhereToSave(input: url)
+                isChoosing = true
+                Task {
+                    try? await Task.sleep(for: Self.dropSettleTime)
+                    askWhereToSave(input: url)
+                }
             }
         }
         return true
@@ -100,7 +108,18 @@ struct ContentView: View {
         panel.allowedContentTypes = [.quickTimeMovie]
         panel.directoryURL = input.deletingLastPathComponent()
         panel.nameFieldStringValue = input.deletingPathExtension().lastPathComponent + "-reversed.mov"
-        guard panel.runModal() == .OK, let output = panel.url else { return }
-        model.start(input: input, output: output)
+        show(panel) { model.start(input: input, output: $0) }
+    }
+
+    /// Never `runModal`: a drop is still under way when its file arrives, and a modal loop
+    /// would hold it open, leaving the dragged icon on screen and the panel without focus.
+    private func show(_ panel: NSSavePanel, then use: @escaping (URL) -> Void) {
+        isChoosing = true
+        // After a drop the app the file came from is still the active one.
+        NSApp.activate()
+        panel.begin { response in
+            isChoosing = false
+            if response == .OK, let url = panel.url { use(url) }
+        }
     }
 }
