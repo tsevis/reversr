@@ -5,20 +5,23 @@ import Foundation
 struct SafeOutput {
     let temporaryURL: URL
     private let destination: URL
+    private let replacing: Bool
     private let directory: URL
 
-    init(destination: URL, input: URL) throws {
+    init(destination: URL, input: URL, replacing: Bool) throws {
         guard !Self.isSameFile(destination, input) else { throw ReverseError.sameFile }
         self.destination = destination
+        self.replacing = replacing
         directory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                                 appropriateFor: destination, create: true)
         temporaryURL = directory.appendingPathComponent("reversed.mov")
     }
 
     func commit() throws {
-        if FileManager.default.fileExists(atPath: destination.path) {
+        if replacing, FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporaryURL)
         } else {
+            // Fails if something has appeared there meanwhile.
             try FileManager.default.moveItem(at: temporaryURL, to: destination)
         }
     }

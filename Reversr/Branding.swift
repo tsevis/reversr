@@ -6,10 +6,10 @@ enum Branding {
     static let credit = "Created by Charis Tsevis, with the help of Claude Code."
     static let strapline = "Any video, from the end to the start."
     static let explanation = """
-        Reversr plays a video backwards. Drop in a clip and it writes a new one that runs \
-        from the last frame to the first, with the sound reversed too.
+        Reversr plays a video backwards. Drop in a clip, or many, and it writes new ones that \
+        run from the last frame to the first, with the sound reversed too.
 
-        Everything happens on this Mac: nothing is uploaded, and the original file is left \
+        Everything happens on this Mac: nothing is uploaded, and the original files are left \
         untouched.
         """
 }

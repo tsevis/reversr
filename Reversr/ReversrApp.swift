@@ -32,8 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard model.isWorking else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "A video is still being reversed."
-        alert.informativeText = "If you quit now, the reversed video will not be saved. The original is not affected."
+        alert.messageText = "Reversr is still working."
+        alert.informativeText = "If you quit now, videos that are not finished will not be saved. The originals are not affected."
         alert.addButton(withTitle: "Keep Working")
         alert.addButton(withTitle: "Quit")
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }

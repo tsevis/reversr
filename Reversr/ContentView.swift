@@ -16,10 +16,10 @@ struct ContentView: View {
         VStack(spacing: 0) {
             VStack(spacing: 16) {
                 dropZone
-                status
+                StatusView(model: model)
             }
             .padding(24)
-            Spacer(minLength: 0)
+            .frame(maxHeight: .infinity, alignment: .top)
             Divider()
             StatusBar()
         }
@@ -34,8 +34,8 @@ struct ContentView: View {
     private var dropZone: some View {
         VStack(spacing: 10) {
             Image(systemName: "backward.fill").font(.system(size: 40))
-            Text("Drop a video here").font(.headline)
-            Button("Choose Video…", action: chooseVideo)
+            Text("Drop videos here").font(.headline)
+            Button("Choose Videos…", action: chooseVideo)
         }
         .frame(maxWidth: .infinity, minHeight: 160)
         .background(
@@ -47,68 +47,58 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], isTargeted: $isTargeted, perform: handleDrop)
     }
 
-    @ViewBuilder private var status: some View {
-        switch model.phase {
-        case .idle:
-            Text("Plays the video, and its sound, from the end to the start.")
-                .font(.caption).foregroundStyle(.secondary)
-        case .working(let fraction):
-            HStack(alignment: .bottom) {
-                ProgressView(value: fraction) { Text("Reversing…") }
-                Button("Cancel", action: model.cancel).keyboardShortcut(.cancelAction)
-            }
-        case .cancelling:
-            ProgressView { Text("Cancelling…") }.controlSize(.small)
-        case .done(let url):
-            HStack {
-                Label(url.lastPathComponent, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            }
-        case .failed(let message):
-            Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
-        }
-    }
-
     private func chooseVideo() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.movie]
-        show(panel) { askWhereToSave(input: $0) }
+        panel.allowsMultipleSelection = true
+        show(panel) { _ in askWhereToSave(panel.urls) }
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
-        guard !model.isWorking, !isChoosing, let provider = providers.first else { return false }
-        _ = provider.loadObject(ofClass: URL.self) { url, error in
-            DispatchQueue.main.async {
-                guard let url else {
-                    model.reject(error?.localizedDescription ?? "The dropped file could not be opened.")
-                    return
-                }
-                guard Self.isMovie(url) else {
-                    model.reject("“\(url.lastPathComponent)” is not a video.")
-                    return
-                }
-                isChoosing = true
-                Task {
-                    try? await Task.sleep(for: Self.dropSettleTime)
-                    askWhereToSave(input: url)
-                }
+        guard !model.isWorking, !isChoosing, !providers.isEmpty else { return false }
+        isChoosing = true
+        DroppedFiles.load(providers) { urls in
+            Task {
+                try? await Task.sleep(for: Self.dropSettleTime)
+                askWhereToSave(urls)
             }
         }
         return true
     }
 
-    private static func isMovie(_ url: URL) -> Bool {
-        guard url.isFileURL else { return false }
-        let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
-        return type?.conforms(to: .movie) ?? false
+    /// One video: a file name. Many: a folder, where they get names of their own.
+    private func askWhereToSave(_ urls: [URL]) {
+        let videos = urls.filter(DroppedFiles.isMovie)
+        let rejected = urls.filter { !DroppedFiles.isMovie($0) }
+        guard let first = videos.first else {
+            isChoosing = false
+            model.reject(Self.complaint(about: rejected))
+            return
+        }
+        if videos.count == 1 {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.quickTimeMovie]
+            panel.directoryURL = first.deletingLastPathComponent()
+            panel.nameFieldStringValue = OutputName.proposed(for: first)
+            show(panel) { model.start(videos, rejected: rejected, to: .file($0)) }
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.directoryURL = first.deletingLastPathComponent()
+            panel.message = "Choose a folder for the \(videos.count) reversed videos."
+            panel.prompt = "Save Here"
+            show(panel) { model.start(videos, rejected: rejected, to: .folder($0)) }
+        }
     }
 
-    private func askWhereToSave(input: URL) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.quickTimeMovie]
-        panel.directoryURL = input.deletingLastPathComponent()
-        panel.nameFieldStringValue = input.deletingPathExtension().lastPathComponent + "-reversed.mov"
-        show(panel) { model.start(input: input, output: $0) }
+    private static func complaint(about rejected: [URL]) -> String {
+        switch rejected.count {
+        case 0: return "The dropped files could not be opened."
+        case 1: return "“\(rejected[0].lastPathComponent)” is not a video."
+        default: return "None of these files is a video."
+        }
     }
 
     /// Never `runModal`: a drop is still under way when its file arrives, and a modal loop
