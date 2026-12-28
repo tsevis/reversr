@@ -37,8 +37,25 @@ targets:
           CODE_SIGN_IDENTITY: "Developer ID Application"
           # `xcodebuild build` signs without a secure timestamp, which notarization refuses.
           OTHER_CODE_SIGN_FLAGS: --timestamp
+  # No host app: the engine is compiled into the bundle, so tests never open a window.
+  ReversrTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests
+      - Reversr/Engine
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
 schemes:
   Reversr:
     build:
       targets:
         Reversr: all
+        ReversrTests: [test]
+    test:
+      targets:
+        - ReversrTests

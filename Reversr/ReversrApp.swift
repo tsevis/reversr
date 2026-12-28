@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct ReversrApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
     var body: some Scene {
         Window("Reversr", id: "main") {
-            ContentView()
+            ContentView(model: delegate.model)
                 .frame(minWidth: 420, minHeight: 320)
         }
         .windowResizability(.contentSize)
@@ -19,6 +21,28 @@ struct ReversrApp: App {
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
+    }
+}
+
+/// Owns the work, so that closing the window does not lose it and quitting asks first.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = ReverseModel()
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.isWorking else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "A video is still being reversed."
+        alert.informativeText = "If you quit now, the reversed video will not be saved. The original is not affected."
+        alert.addButton(withTitle: "Keep Working")
+        alert.addButton(withTitle: "Quit")
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        // Quit only once the unfinished file has been cleaned up.
+        Task {
+            await model.cancelAndWait()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
