@@ -52,3 +52,7 @@ account.
 ## Credits
 
 Created by [Charis Tsevis](https://tsevis.com), with the help of Claude Code.
+
+## License
+
+[MIT](LICENSE)
