@@ -11,8 +11,10 @@ struct VideoReverser {
     /// Longer than any real video; damaged files claim anything.
     private static let maxSeconds = 48.0 * 3600
 
-    func reverse(input: URL, output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
-        let destination = try SafeOutput(destination: output, input: input)
+    /// With `replacing` false, a file that already is at `output` makes this fail.
+    func reverse(input: URL, output: URL, replacing: Bool = true,
+                 progress: @escaping @Sendable (Double) -> Void) async throws {
+        let destination = try SafeOutput(destination: output, input: input, replacing: replacing)
         defer { destination.cleanUp() }
 
         let asset = AVURLAsset(url: input, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])

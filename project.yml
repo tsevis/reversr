@@ -44,6 +44,7 @@ targets:
     sources:
       - Tests
       - Reversr/Engine
+      - Reversr/ReverseModel.swift
     settings:
       base:
         SWIFT_VERSION: "5.0"
